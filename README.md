@@ -152,6 +152,14 @@ Images will be added after final local run.
 
 См. также `00_docs/SCREENSHOTS_CHECKLIST.md` — полный список для сдачи ДЗ.
 
+## Claude Skill
+
+В проекте есть skill для Claude Code:
+
+`.claude/skills/ai-content-factory/SKILL.md`
+
+Он описывает, как запускать pipeline, проверять результат, работать с настройками и готовить репозиторий к финальной сдаче ДЗ.
+
 ## Документация
 
 * `00_docs/PROJECT_DESCRIPTION.md` — описание проекта для ДЗ
