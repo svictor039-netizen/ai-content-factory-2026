@@ -1,0 +1,168 @@
+# AI Content Factory 2026
+
+AI Content Factory 2026 — система для автоматической подготовки короткого **новостного mp4-видео** по заданной теме.
+
+## Как это работает
+
+1. **Поиск новостей** — свежие источники находятся через [Tavily API](https://tavily.com/).
+2. **Сценарий ролика** — на основе найденных источников модель **kimi-k2.6:cloud** (через локальный Ollama) формирует сценарий короткого вертикального новостного ролика.
+3. **Сборка видео** — из PNG-кадров собирается вертикальный mp4 через MoviePy.
+
+Модель **не должна придумывать новости**: сценарий строится только на материалах, найденных Tavily.
+
+## Ограничения MVP
+
+- без озвучки;
+- без фоновой музыки;
+- без автопубликации в соцсети.
+
+## Этап 2: поиск новостей через Tavily
+
+На этом этапе pipeline выполняет только поиск и сохранение источников.
+
+### Настройка
+
+1. Скопируйте `.env.example` в `.env`.
+2. В `.env` укажите ваш ключ: `TAVILY_API_KEY=...`
+3. Установите зависимости (если ещё не установлены):
+
+```powershell
+pip install -r requirements.txt
+```
+
+> Файл `.env` не коммитится в git. API-ключ не храните в коде.
+
+### Запуск поиска
+
+```powershell
+python scripts\make_news_video.py --topic "искусственный интеллект и рынок труда"
+```
+
+Дополнительные параметры:
+
+```powershell
+python scripts\make_news_video.py --topic "искусственный интеллект и рынок труда" --time-range week --max-results 8
+```
+
+Результат сохраняется в `output\latest_run\sources.json`.
+
+### Проверка результата
+
+```powershell
+python scripts\validate_output.py output\latest_run
+```
+
+При успешной проверке (после Этапа 3) выводится: `OK: content package validation passed`.
+
+## Этап 3: генерация сценария через Ollama
+
+После поиска источников pipeline передаёт их в модель **kimi-k2.6:cloud** через локальный **Ollama** и сохраняет `content_package.json`.
+
+### Требования
+
+1. **Ollama** должен быть запущен (по умолчанию `http://localhost:11434`).
+2. Модель должна быть доступна как `kimi-k2.6:cloud`.
+3. Проверить список моделей:
+
+```powershell
+ollama list
+```
+
+4. В `.env` (опционально) можно переопределить:
+   - `OLLAMA_BASE_URL=http://localhost:11434`
+   - `OLLAMA_MODEL=kimi-k2.6:cloud`
+
+### Запуск (Этап 2 + Этап 3)
+
+```powershell
+python scripts\make_news_video.py --topic "искусственный интеллект и рынок труда"
+```
+
+Pipeline: тема → Tavily → `sources.json` → Ollama/kimi-k2.6:cloud → `content_package.json`.
+
+При успехе выводится: `OK: content package generated`.
+
+### Проверка
+
+```powershell
+python scripts\validate_output.py output\latest_run
+```
+
+При успешной проверке выводится: `OK: content package validation passed` (Этап 3) или `OK: report and frames validation passed` (Этап 4).
+
+> На **Этапе 3** PNG-кадры и `video.mp4` не создаются.
+
+## Этап 4: Markdown-отчёт и PNG-кадры
+
+После генерации `content_package.json` pipeline создаёт человекочитаемый отчёт и PNG-кадры для будущего видео.
+
+### Запуск
+
+```powershell
+python scripts\make_news_video.py --topic "искусственный интеллект и рынок труда"
+```
+
+### Результаты в `output\latest_run\`
+
+- `report.md` — Markdown-отчёт по сценарию и источникам
+- `frames\scene_01.png`, `scene_02.png`, … — вертикальные кадры 720×1280
+
+### Проверка
+
+```powershell
+python scripts\validate_output.py output\latest_run
+```
+
+При успешной проверке выводится: `OK: report and frames validation passed`.
+
+> На **Этапе 4** файл `video.mp4` ещё не создаётся.
+
+## Этап 5: сборка video.mp4
+
+После создания PNG-кадров pipeline собирает вертикальный mp4 через **MoviePy** и **ffmpeg** (без озвучки и музыки).
+
+### Запуск (полный MVP)
+
+```powershell
+python scripts\make_news_video.py --topic "искусственный интеллект и рынок труда"
+```
+
+### Результаты в `output\latest_run\`
+
+- `sources.json` — найденные источники Tavily
+- `content_package.json` — сценарий и метаданные
+- `report.md` — человекочитаемый отчёт
+- `frames\` — PNG-кадры 720×1280
+- `video.mp4` — готовое вертикальное видео
+
+### Проверка
+
+```powershell
+python scripts\validate_output.py output\latest_run
+```
+
+При успешной проверке выводится: `OK: full MVP video validation passed`.
+
+> Требуется `moviepy` и `imageio-ffmpeg` (`pip install -r requirements.txt`).
+
+## Структура проекта
+
+```
+src/ai_content_factory/   — основные модули pipeline
+scripts/                  — точки входа CLI
+examples/                 — примеры тем для тестов
+output/                   — результаты запусков (не коммитятся)
+00_docs/                  — документация этапов и отчёты
+```
+
+## Настройка окружения (полный pipeline)
+
+1. Скопируйте `.env.example` в `.env` и укажите `TAVILY_API_KEY`.
+2. На этапах 3+ потребуется Ollama с моделью `kimi-k2.6:cloud`.
+3. Установите зависимости: `pip install -r requirements.txt`
+
+## Требования
+
+- Python 3.10+
+- Ollama с моделью `kimi-k2.6:cloud`
+- Ключ Tavily API

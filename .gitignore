@@ -1,0 +1,11 @@
+.env
+output/*
+!output/.gitkeep
+**/__pycache__/
+*.pyc
+.venv/
+runtime/
+logs/
+*.mp4
+*.mp3
+*.wav

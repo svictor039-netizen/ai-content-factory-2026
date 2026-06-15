@@ -1,0 +1,7 @@
+python-dotenv
+tavily-python
+pydantic
+requests
+Pillow
+moviepy
+imageio-ffmpeg
