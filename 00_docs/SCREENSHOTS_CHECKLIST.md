@@ -2,44 +2,43 @@
 
 Список скриншотов для сдачи домашнего задания **AI Content Factory 2026**.
 
-## Структура и настройка проекта
+## Обязательные скриншоты
 
-| № | Что снять | Файл / подпись |
-|---|-----------|----------------|
-| 1 | Папка проекта **AI Content Factory 2026** открыта в Cursor | `01_cursor_project_root.png` |
-| 2 | Структура файлов: `src/`, `scripts/`, `examples/`, `output/`, `00_docs/` | `02_file_structure.png` |
-| 3 | **`.env.example`** — все переменные видны, **без реальных секретов** | `03_env_example.png` |
-| 4 | **`requirements.txt`** — python-dotenv, tavily-python, moviepy, imageio-ffmpeg и др. | `04_requirements.png` |
-| 5 | **`00_docs/HOMEWORK_REPORT.md`** — заполненный отчёт | `05_homework_report.png` |
+| № | Что снять | Примечание |
+|---|-----------|------------|
+| 1 | Папка проекта в **Cursor** или **Проводнике** | Корень `AI Content Factory 2026` |
+| 2 | Команда в терминале: `python scripts\make_news_video.py --topic "искусственный интеллект и рынок труда"` | Виден запуск pipeline |
+| 3 | Результат в терминале: `OK: video.mp4 with audio generated` и/или `OK: full MVP video validation passed` | Успешное завершение |
+| 4 | Папка **`output\latest_run`** | Все артефакты запуска |
+| 5 | **`video.mp4`** открыт в видеоплеере | 1080×1920, русский текст, озвучка, аватар (если включён) |
+| 6 | Папка **`output\latest_run\frames\`** с PNG-файлами | `scene_01.png`, `scene_02.png`, … |
+| 7 | **`content_package.json`** открыт в редакторе | scenes, video_format, metadata |
+| 8 | **`report.md`** открыт в редакторе | Человекочитаемый отчёт |
+| 9 | **`script.txt`** открыт в редакторе | Текст озвучки |
+| 10 | **`audio\voiceover.mp3`** виден в проводнике | Файл озвучки edge-tts |
+| 11 | **`README.md`** в предпросмотре | Описание проекта |
+| 12 | Страница **GitHub repository** после публикации (Stage V6+) | После создания remote |
+| 13 | Папка **`.claude` skill** после Stage V6 | После подготовки skill |
 
-## Запуск полного pipeline
+## Важно: что не загружать
 
-| № | Что снять | Файл / подпись |
-|---|-----------|----------------|
-| 6 | Запуск **`make_news_video.py`** с темой в терминале | `06_make_news_video_run.png` |
-| 7 | **`output\latest_run\sources.json`** (≥ 3 источника) | `07_sources_json.png` |
-| 8 | **`output\latest_run\content_package.json`** (scenes, metadata.model) | `08_content_package_json.png` |
-| 9 | **`output\latest_run\report.md`** | `09_report_md.png` |
-| 10 | Папка **`output\latest_run\frames\`** с `scene_01.png` … | `10_frames_folder.png` |
+* **Не загружайте `.env`** — в нём секреты (`TAVILY_API_KEY`).
+* **Не коммитьте `output/latest_run`** — артефакты генерируются локально.
+* **Не коммитьте `assets/avatar.png`** — личное фото игнорируется git (см. `.gitignore`).
+* Скриншоты могут показывать сгенерированные файлы **локально** — это нормально для ДЗ.
 
-## Готовое видео и проверка
+## Рекомендации по качеству
 
-| № | Что снять | Файл / подпись |
-|---|-----------|----------------|
-| 11 | **`output\latest_run\video.mp4`** в проводнике или дереве Cursor | `11_video_mp4_in_folder.png` |
-| 12 | **`video.mp4`** открыт в видеоплеере (VLC / Media Player) | `12_video_playback.png` |
-| 13 | Успешный вывод **`validate_output.py`**: `OK: full MVP video validation passed` | `13_validate_output_ok.png` |
+* Разрешение Full HD или окно на весь экран — текст должен читаться.
+* На скриншотах **не должно быть** реального API-ключа Tavily.
+* На скриншоте видеоплеера видны кадры с **русским текстом**.
+* Скриншоты можно сохранить в `00_docs/screenshots/` (не обязательно коммитить).
 
-## Рекомендации
+## Чеклист перед отправкой
 
-- Разрешение: Full HD или окно редактора на весь экран — текст должен читаться.
-- **Не** включать в кадр реальный `.env` с `TAVILY_API_KEY`.
-- На скриншоте видеоплеера должны быть видны кадры с **русским текстом**.
-- Скриншоты можно сохранить в `00_docs/screenshots/` (не обязательно коммитить).
-
-## Проверка перед отправкой
-
-- [ ] Все 13 пунктов отмечены (или минимум 6–13 для финальной сдачи MVP)
-- [ ] На скриншотах нет секретов (API keys, токены)
-- [ ] `video.mp4` воспроизводится и содержит все сцены
-- [ ] `ollama list` показывает модель `kimi-k2.6:cloud`
+- [ ] Пункты 1–11 готовы для локальной сдачи
+- [ ] Пункты 12–13 — после GitHub и Claude skill (Stage V6)
+- [ ] `video.mp4` воспроизводится, есть озвучка
+- [ ] `python scripts\validate_output.py output\latest_run` → OK
+- [ ] `ollama list` содержит `kimi-k2.6:cloud`
+- [ ] На скриншотах нет секретов
