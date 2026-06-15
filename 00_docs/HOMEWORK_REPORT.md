@@ -40,7 +40,7 @@ AI Content Factory 2026
 
 ## Что получилось на выходе
 
-Готовый вертикальный mp4-ролик по выбранной теме.
+Готовый вертикальный mp4-ролик **1080×1920** (9:16) по выбранной теме.
 
 Путь к файлу:
 
@@ -92,7 +92,7 @@ python scripts\validate_output.py output\latest_run
 Ожидаемый результат проверки:
 
 ```
-OK: full MVP video validation passed
+OK: full MVP video validation passed (1080x1920, 9:16)
 ```
 
 ## Скриншоты для сдачи

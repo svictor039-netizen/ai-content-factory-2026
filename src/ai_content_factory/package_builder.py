@@ -47,7 +47,9 @@ class PackageBuilder:
             "video_format": {
                 "duration_seconds": 60,
                 "orientation": "vertical",
+                "aspect_ratio": "9:16",
                 "resolution": f"{width}x{height}",
+                "format": "mp4",
                 "file": "video.mp4",
             },
             "sources": sources,

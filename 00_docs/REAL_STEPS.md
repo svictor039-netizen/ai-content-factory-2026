@@ -293,3 +293,32 @@ Pipeline выдаёт готовый вертикальный `video.mp4` по �
 ---
 
 **MVP AI Content Factory 2026 готов к демонстрации: система создаёт готовый video.mp4 по выбранной теме на основе свежих источников Tavily и сценария от Ollama/kimi-k2.6:cloud.**
+
+---
+
+# REAL_STEPS — Stage V2
+
+## Дата
+
+14 июня 2026
+
+## Цель этапа
+
+Повысить разрешение MVP с 720×1280 до **1080×1920** (9:16) и усилить валидацию.
+
+## Выполненные шаги
+
+1. Обновлены дефолты в `settings.py`, `.env.example` → 1080×1920.
+2. `FrameRenderer` — пропорциональное масштабирование макета и шрифтов.
+3. `PackageBuilder` — `aspect_ratio: 9:16`, `format: mp4` в `video_format`.
+4. `VideoRenderer` — дефолт 1080×1920, PNG используются без принудительного downscale.
+5. `validate_output.py` — проверка размеров PNG, metadata, разрешения mp4 через MoviePy.
+6. Обновлены `README.md`, `HOMEWORK_REPORT.md`.
+
+## Обратная совместимость
+
+Через `.env` можно вернуть 720×1280 (`DEFAULT_VIDEO_WIDTH` / `DEFAULT_VIDEO_HEIGHT`).
+
+## Следующий этап
+
+**Stage V3:** озвучка (TTS) без изменения разрешения.

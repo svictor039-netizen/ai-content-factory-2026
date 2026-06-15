@@ -15,9 +15,31 @@ FONT_CANDIDATES = (
     Path(r"C:\Windows\Fonts\segoeui.ttf"),
 )
 
+# Эталонный макет 720x1280 — масштабируется пропорционально для 1080x1920 и др.
+REFERENCE_WIDTH = 720
+REFERENCE_HEIGHT = 1280
+DEFAULT_WIDTH = 1080
+DEFAULT_HEIGHT = 1920
+
 MAX_BODY_CHARS = 320
-PADDING = 48
 DISCLAIMER_TEXT = "На основе открытых источников"
+
+# Базовые размеры при REFERENCE_WIDTH (масштабируются в __init__)
+_BASE_PADDING = 48
+_BASE_SCENE_TOP = 20
+_BASE_SCENE_GAP = 50
+_BASE_HEADLINE_LINE = 62
+_BASE_BODY_GAP = 24
+_BASE_BODY_LINE = 44
+_BASE_DISCLAIMER_LINE = 36
+_BASE_DISCLAIMER_GAP = 16
+_BASE_SOURCE_OFFSET = 30
+
+_BASE_FONT_SCENE = 28
+_BASE_FONT_HEADLINE = 52
+_BASE_FONT_BODY = 34
+_BASE_FONT_SOURCE = 24
+_BASE_FONT_DISCLAIMER = 26
 
 # Цвета кадра
 COLOR_BG_TOP = (22, 33, 62)
@@ -29,11 +51,23 @@ COLOR_ACCENT = (100, 181, 246)
 
 
 class FrameRenderer:
-    """Создаёт вертикальные PNG-кадры 720x1280 через Pillow."""
+    """Создаёт вертикальные PNG-кадры через Pillow (по умолчанию 1080x1920)."""
 
-    def __init__(self, width: int = 720, height: int = 1280) -> None:
+    def __init__(self, width: int = DEFAULT_WIDTH, height: int = DEFAULT_HEIGHT) -> None:
         self.width = width
         self.height = height
+        self._scale = width / REFERENCE_WIDTH
+        self._padding = int(_BASE_PADDING * self._scale)
+        self._layout = {
+            "scene_top": int(_BASE_SCENE_TOP * self._scale),
+            "scene_gap": int(_BASE_SCENE_GAP * self._scale),
+            "headline_line": int(_BASE_HEADLINE_LINE * self._scale),
+            "body_gap": int(_BASE_BODY_GAP * self._scale),
+            "body_line": int(_BASE_BODY_LINE * self._scale),
+            "disclaimer_line": int(_BASE_DISCLAIMER_LINE * self._scale),
+            "disclaimer_gap": int(_BASE_DISCLAIMER_GAP * self._scale),
+            "source_offset": int(_BASE_SOURCE_OFFSET * self._scale),
+        }
         self._fonts: dict[str, ImageFont.FreeTypeFont | ImageFont.ImageFont] | None = None
         self._font_warning: str | None = None
 
@@ -109,12 +143,15 @@ class FrameRenderer:
             }
             return
 
+        def _size(base: int) -> int:
+            return max(12, int(base * self._scale))
+
         self._fonts = {
-            "scene": ImageFont.truetype(str(font_path), 28),
-            "headline": ImageFont.truetype(str(font_path), 52),
-            "body": ImageFont.truetype(str(font_path), 34),
-            "source": ImageFont.truetype(str(font_path), 24),
-            "disclaimer": ImageFont.truetype(str(font_path), 26),
+            "scene": ImageFont.truetype(str(font_path), _size(_BASE_FONT_SCENE)),
+            "headline": ImageFont.truetype(str(font_path), _size(_BASE_FONT_HEADLINE)),
+            "body": ImageFont.truetype(str(font_path), _size(_BASE_FONT_BODY)),
+            "source": ImageFont.truetype(str(font_path), _size(_BASE_FONT_SOURCE)),
+            "disclaimer": ImageFont.truetype(str(font_path), _size(_BASE_FONT_DISCLAIMER)),
         }
 
     @property
@@ -131,6 +168,7 @@ class FrameRenderer:
     ) -> None:
         """Рисует один кадр и сохраняет PNG."""
         assert self._fonts is not None
+        layout = self._layout
 
         image = Image.new("RGB", (self.width, self.height), COLOR_BG_TOP)
         draw = ImageDraw.Draw(image)
@@ -141,35 +179,38 @@ class FrameRenderer:
         source_url = str(scene.get("source_url") or "").strip()
         source_label = self._source_label(source_url)
 
-        max_text_width = self.width - 2 * PADDING
-        y = PADDING + 20
+        max_text_width = self.width - 2 * self._padding
+        y = self._padding + layout["scene_top"]
 
         scene_label = f"Сцена {scene_index}"
-        draw.text((PADDING, y), scene_label, font=self._fonts["scene"], fill=COLOR_ACCENT)
-        y += 50
+        draw.text((self._padding, y), scene_label, font=self._fonts["scene"], fill=COLOR_ACCENT)
+        y += layout["scene_gap"]
 
         for line in self._wrap_text(headline, self._fonts["headline"], max_text_width, draw):
-            draw.text((PADDING, y), line, font=self._fonts["headline"], fill=COLOR_HEADLINE)
-            y += 62
+            draw.text((self._padding, y), line, font=self._fonts["headline"], fill=COLOR_HEADLINE)
+            y += layout["headline_line"]
 
-        y += 24
+        y += layout["body_gap"]
         for line in self._wrap_text(body, self._fonts["body"], max_text_width, draw):
-            draw.text((PADDING, y), line, font=self._fonts["body"], fill=COLOR_BODY)
-            y += 44
+            draw.text((self._padding, y), line, font=self._fonts["body"], fill=COLOR_BODY)
+            y += layout["body_line"]
 
-        footer_y = self.height - PADDING
+        footer_y = self.height - self._padding
         if is_last:
             disc_lines = self._wrap_text(
                 DISCLAIMER_TEXT, self._fonts["disclaimer"], max_text_width, draw
             )
             for line in reversed(disc_lines):
-                footer_y -= 36
-                draw.text((PADDING, footer_y), line, font=self._fonts["disclaimer"], fill=COLOR_MUTED)
-            footer_y -= 16
+                footer_y -= layout["disclaimer_line"]
+                draw.text(
+                    (self._padding, footer_y), line,
+                    font=self._fonts["disclaimer"], fill=COLOR_MUTED,
+                )
+            footer_y -= layout["disclaimer_gap"]
 
         if source_label:
             draw.text(
-                (PADDING, footer_y - 30),
+                (self._padding, footer_y - layout["source_offset"]),
                 source_label,
                 font=self._fonts["source"],
                 fill=COLOR_MUTED,

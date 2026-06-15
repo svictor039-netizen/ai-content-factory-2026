@@ -105,7 +105,7 @@ python scripts\make_news_video.py --topic "искусственный интел
 ### Результаты в `output\latest_run\`
 
 - `report.md` — Markdown-отчёт по сценарию и источникам
-- `frames\scene_01.png`, `scene_02.png`, … — вертикальные кадры 720×1280
+- `frames\scene_01.png`, `scene_02.png`, … — вертикальные кадры **1080×1920** (9:16)
 
 ### Проверка
 
@@ -132,8 +132,8 @@ python scripts\make_news_video.py --topic "искусственный интел
 - `sources.json` — найденные источники Tavily
 - `content_package.json` — сценарий и метаданные
 - `report.md` — человекочитаемый отчёт
-- `frames\` — PNG-кадры 720×1280
-- `video.mp4` — готовое вертикальное видео
+- `frames\` — PNG-кадры **1080×1920** (вертикальный 9:16)
+- `video.mp4` — готовое вертикальное видео **1080×1920**
 
 ### Проверка
 
@@ -144,6 +144,14 @@ python scripts\validate_output.py output\latest_run
 При успешной проверке выводится: `OK: full MVP video validation passed`.
 
 > Требуется `moviepy` и `imageio-ffmpeg` (`pip install -r requirements.txt`).
+
+## Stage V2: разрешение 1080×1920
+
+MVP по умолчанию создаёт вертикальное видео **1080×1920** (соотношение **9:16**).
+
+- Переопределение через `.env`: `DEFAULT_VIDEO_WIDTH=1080`, `DEFAULT_VIDEO_HEIGHT=1920`
+- Для старого размера 720×1280 можно указать в `.env`: `DEFAULT_VIDEO_WIDTH=720`, `DEFAULT_VIDEO_HEIGHT=1280`
+- Озвучка и аватар — запланированы на следующих этапах (V3/V4); на текущем этапе **без audio**
 
 ## Структура проекта
 

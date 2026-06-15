@@ -2,7 +2,7 @@
 """
 Проверка артефактов запуска pipeline в указанной папке.
 
-Этап 5: полная проверка MVP включая video.mp4.
+Stage V2+: полная проверка MVP включая разрешение 1080x1920 и video.mp4.
 """
 
 from __future__ import annotations
@@ -15,10 +15,14 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
+from ai_content_factory.settings import get_settings  # noqa: E402
+
 MIN_SOURCES = 3
 MIN_SCENES = 6
 MIN_VIDEO_BYTES = 10 * 1024  # 10 KB
 EXPECTED_MODEL = "kimi-k2.6:cloud"
+EXPECTED_ASPECT_RATIO = "9:16"
+EXPECTED_FORMAT = "mp4"
 
 PACKAGE_STRING_FIELDS = (
     "video_title",
@@ -28,6 +32,13 @@ PACKAGE_STRING_FIELDS = (
     "youtube_description",
     "cta",
 )
+
+
+def _expected_resolution() -> tuple[int, int, str]:
+    """Ожидаемое разрешение из настроек (по умолчанию 1080x1920)."""
+    settings = get_settings()
+    w, h = settings.default_video_width, settings.default_video_height
+    return w, h, f"{w}x{h}"
 
 
 def parse_args() -> argparse.Namespace:
@@ -92,6 +103,7 @@ def _validate_content_package(run_dir: Path) -> tuple[list[str], dict | None]:
     issues: list[str] = []
     package_path = run_dir / "content_package.json"
     package: dict | None = None
+    exp_w, exp_h, exp_res = _expected_resolution()
 
     if not package_path.is_file():
         issues.append(f"Файл не найден: {package_path}")
@@ -116,6 +128,29 @@ def _validate_content_package(run_dir: Path) -> tuple[list[str], dict | None]:
             issues.append(
                 f"content_package.json: metadata.model должен быть '{EXPECTED_MODEL}', "
                 f"получено: '{model_name or '(пусто)'}'"
+            )
+
+    video_format = package.get("video_format")
+    if not isinstance(video_format, dict):
+        issues.append("content_package.json: отсутствует объект video_format")
+    else:
+        resolution = str(video_format.get("resolution") or "").strip()
+        if resolution != exp_res:
+            issues.append(
+                f"content_package.json: video_format.resolution должен быть '{exp_res}', "
+                f"получено: '{resolution or '(пусто)'}'"
+            )
+        aspect = str(video_format.get("aspect_ratio") or "").strip()
+        if aspect != EXPECTED_ASPECT_RATIO:
+            issues.append(
+                f"content_package.json: video_format.aspect_ratio должен быть "
+                f"'{EXPECTED_ASPECT_RATIO}', получено: '{aspect or '(пусто)'}'"
+            )
+        fmt = str(video_format.get("format") or "").strip()
+        if fmt != EXPECTED_FORMAT:
+            issues.append(
+                f"content_package.json: video_format.format должен быть '{EXPECTED_FORMAT}', "
+                f"получено: '{fmt or '(пусто)'}'"
             )
 
     for field in PACKAGE_STRING_FIELDS:
@@ -152,9 +187,26 @@ def _validate_content_package(run_dir: Path) -> tuple[list[str], dict | None]:
     return issues, package if isinstance(package, dict) else None
 
 
+def _validate_png_dimensions(png_path: Path, exp_w: int, exp_h: int) -> str | None:
+    """Проверяет размер PNG через Pillow."""
+    try:
+        from PIL import Image
+
+        with Image.open(png_path) as img:
+            w, h = img.size
+        if (w, h) != (exp_w, exp_h):
+            return (
+                f"{png_path.name}: размер {w}x{h}, ожидается {exp_w}x{exp_h}"
+            )
+    except Exception as exc:
+        return f"{png_path.name}: не удалось прочитать размер ({exc})"
+    return None
+
+
 def _validate_report_and_frames(run_dir: Path, package: dict | None) -> list[str]:
     """Проверяет report.md и PNG-кадры в frames/."""
     issues: list[str] = []
+    exp_w, exp_h, _ = _expected_resolution()
 
     report_path = run_dir / "report.md"
     if not report_path.is_file():
@@ -176,6 +228,10 @@ def _validate_report_and_frames(run_dir: Path, package: dict | None) -> list[str
     for png_path in png_files:
         if png_path.stat().st_size == 0:
             issues.append(f"PNG-файл пустой: {png_path.name}")
+            continue
+        dim_issue = _validate_png_dimensions(png_path, exp_w, exp_h)
+        if dim_issue:
+            issues.append(dim_issue)
 
     if package is not None:
         scenes = package.get("scenes")
@@ -190,9 +246,28 @@ def _validate_report_and_frames(run_dir: Path, package: dict | None) -> list[str
     return issues
 
 
+def _get_video_size(video_path: Path) -> tuple[int, int] | None:
+    """Определяет разрешение mp4 через MoviePy (без новых зависимостей)."""
+    try:
+        try:
+            from moviepy.editor import VideoFileClip
+        except ImportError:
+            from moviepy import VideoFileClip
+
+        clip = VideoFileClip(str(video_path))
+        try:
+            size = clip.size
+            return int(size[0]), int(size[1])
+        finally:
+            clip.close()
+    except Exception:
+        return None
+
+
 def _validate_video(run_dir: Path) -> list[str]:
     """Проверяет итоговый video.mp4."""
     issues: list[str] = []
+    exp_w, exp_h, exp_res = _expected_resolution()
     video_path = run_dir / "video.mp4"
 
     if not video_path.is_file():
@@ -205,6 +280,18 @@ def _validate_video(run_dir: Path) -> list[str]:
     elif size <= MIN_VIDEO_BYTES:
         issues.append(
             f"video.mp4 слишком мал ({size} байт, ожидается больше {MIN_VIDEO_BYTES})"
+        )
+
+    video_size = _get_video_size(video_path)
+    if video_size is None:
+        issues.append(
+            f"video.mp4: не удалось определить разрешение через MoviePy "
+            f"(ожидается {exp_res})"
+        )
+    elif video_size != (exp_w, exp_h):
+        issues.append(
+            f"video.mp4: разрешение {video_size[0]}x{video_size[1]}, "
+            f"ожидается {exp_res}"
         )
 
     return issues
@@ -237,7 +324,8 @@ def main() -> int:
             print(f"Ошибка: {issue}", file=sys.stderr)
         return 1
 
-    print("OK: full MVP video validation passed")
+    exp_w, exp_h, exp_res = _expected_resolution()
+    print(f"OK: full MVP video validation passed ({exp_res}, 9:16)")
     return 0
 
 

@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Any, TypeVar
 
 DEFAULT_DURATION_SECONDS = 6
-DEFAULT_WIDTH = 720
-DEFAULT_HEIGHT = 1280
+DEFAULT_WIDTH = 1080
+DEFAULT_HEIGHT = 1920
 
 TClip = TypeVar("TClip")
 
