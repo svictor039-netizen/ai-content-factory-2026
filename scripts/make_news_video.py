@@ -23,7 +23,10 @@ from ai_content_factory.audio_renderer import (  # noqa: E402
     Pyttsx3NotInstalledError,
     update_package_audio_metadata,
 )
-from ai_content_factory.frame_renderer import FrameRenderer  # noqa: E402
+from ai_content_factory.frame_renderer import (  # noqa: E402
+    FrameRenderer,
+    update_package_avatar_metadata,
+)
 from ai_content_factory.markdown_renderer import MarkdownRenderer  # noqa: E402
 from ai_content_factory.ollama_client import (  # noqa: E402
     OllamaConnectionError,
@@ -158,11 +161,25 @@ def main() -> int:
         frame_renderer = FrameRenderer(
             width=settings.default_video_width,
             height=settings.default_video_height,
+            settings=settings,
         )
         frames_dir = run_dir / "frames"
         frame_paths = frame_renderer.render_frames(package, frames_dir)
         if frame_renderer.font_warning:
             print(f"Предупреждение: {frame_renderer.font_warning}", file=sys.stderr)
+        if frame_renderer.avatar_warning:
+            print(f"Предупреждение: {frame_renderer.avatar_warning}", file=sys.stderr)
+        update_package_avatar_metadata(
+            package_path,
+            has_avatar=frame_renderer.avatar_applied,
+            avatar_path=settings.avatar_path if frame_renderer.avatar_applied else None,
+            watermark_text=(
+                settings.watermark_text.strip()
+                if frame_renderer.avatar_applied and settings.watermark_text.strip()
+                else None
+            ),
+        )
+        package = json.loads(package_path.read_text(encoding="utf-8"))
     except Exception as exc:
         print(f"Ошибка генерации отчёта или кадров: {exc}", file=sys.stderr)
         return 1

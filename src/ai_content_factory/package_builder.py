@@ -9,7 +9,7 @@ from typing import Any
 
 from . import __version__
 from .audio_renderer import audio_relative_path_for_provider
-from .settings import Settings, get_settings
+from .settings import Settings, get_settings, resolve_avatar_file
 
 DISCLAIMER = "Видео подготовлено на основе открытых источников."
 
@@ -46,6 +46,13 @@ class PackageBuilder:
             if has_audio
             else None
         )
+        avatar_file = resolve_avatar_file(self.settings)
+        has_avatar = avatar_file is not None
+        watermark = (
+            (self.settings.watermark_text or "").strip()
+            if has_avatar and self.settings.watermark_text
+            else None
+        )
 
         package: dict[str, Any] = {
             "project": "AI Content Factory 2026",
@@ -62,6 +69,9 @@ class PackageBuilder:
                 "has_audio": has_audio,
                 "audio_provider": audio_provider,
                 "audio_file": audio_file,
+                "has_avatar": has_avatar,
+                "avatar_path": self.settings.avatar_path if has_avatar else None,
+                "watermark_text": watermark,
             },
             "sources": sources,
             "main_angle": script_result["main_angle"],

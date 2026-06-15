@@ -106,6 +106,13 @@ OK: full MVP video validation passed (1080x1920, 9:16, audio)
 - `ENABLE_AUDIO=false` отключает озвучку.
 - Аватар — Stage V4; музыка и автопубликация не входят в этап.
 
+## Stage V4 (аватар)
+
+- Опциональный статический аватар `assets/avatar.png`.
+- Водяной знак `WATERMARK_TEXT` рядом с аватаром.
+- Отсутствие файла аватара не ломает pipeline.
+- Talking avatar / lip-sync не входят в MVP.
+
 ## Скриншоты для сдачи
 
 1. Папка проекта в Cursor.

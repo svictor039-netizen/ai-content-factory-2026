@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import warnings
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from PIL import Image, ImageDraw, ImageFont
+
+from .settings import Settings, get_settings, resolve_avatar_file
 
 # Системные шрифты Windows с поддержкой кириллицы
 FONT_CANDIDATES = (
@@ -48,14 +51,48 @@ COLOR_HEADLINE = (255, 255, 255)
 COLOR_BODY = (230, 235, 245)
 COLOR_MUTED = (160, 175, 195)
 COLOR_ACCENT = (100, 181, 246)
+COLOR_WATERMARK = (180, 195, 215)
+
+
+def update_package_avatar_metadata(
+    package_path: Path,
+    *,
+    has_avatar: bool,
+    avatar_path: str | None,
+    watermark_text: str | None,
+) -> None:
+    """Дополняет video_format полями аватара и водяного знака."""
+    data = json.loads(package_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("content_package.json: ожидается JSON-объект")
+
+    video_format = data.get("video_format")
+    if not isinstance(video_format, dict):
+        video_format = {}
+        data["video_format"] = video_format
+
+    video_format["has_avatar"] = has_avatar
+    video_format["avatar_path"] = avatar_path
+    video_format["watermark_text"] = watermark_text
+
+    package_path.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
 
 
 class FrameRenderer:
     """Создаёт вертикальные PNG-кадры через Pillow (по умолчанию 1080x1920)."""
 
-    def __init__(self, width: int = DEFAULT_WIDTH, height: int = DEFAULT_HEIGHT) -> None:
+    def __init__(
+        self,
+        width: int = DEFAULT_WIDTH,
+        height: int = DEFAULT_HEIGHT,
+        settings: Settings | None = None,
+    ) -> None:
         self.width = width
         self.height = height
+        self.settings = settings or get_settings()
         self._scale = width / REFERENCE_WIDTH
         self._padding = int(_BASE_PADDING * self._scale)
         self._layout = {
@@ -70,6 +107,10 @@ class FrameRenderer:
         }
         self._fonts: dict[str, ImageFont.FreeTypeFont | ImageFont.ImageFont] | None = None
         self._font_warning: str | None = None
+        self._avatar_warning: str | None = None
+        self._avatar_image: Image.Image | None = None
+        self._avatar_applied = False
+        self._prepare_avatar()
 
     def render_frames(
         self,
@@ -162,6 +203,44 @@ class FrameRenderer:
         """Предупреждение, если использован fallback-шрифт."""
         return self._font_warning
 
+    @property
+    def avatar_warning(self) -> str | None:
+        """Предупреждение, если аватар включён, но не загружен."""
+        return self._avatar_warning
+
+    @property
+    def avatar_applied(self) -> bool:
+        """True, если аватар реально наложен на кадры."""
+        return self._avatar_applied
+
+    def _prepare_avatar(self) -> None:
+        """Загружает и подготавливает изображение аватара для оверлея."""
+        if not self.settings.enable_avatar:
+            return
+
+        avatar_file = resolve_avatar_file(self.settings)
+        if avatar_file is None:
+            self._avatar_warning = (
+                f"ENABLE_AVATAR=true, но файл аватара не найден: "
+                f"{self.settings.avatar_path}. Кадры без аватара."
+            )
+            return
+
+        try:
+            raw = Image.open(avatar_file).convert("RGBA")
+        except Exception as exc:
+            self._avatar_warning = (
+                f"Не удалось открыть аватар {avatar_file}: {exc}. Кадры без аватара."
+            )
+            return
+
+        target_w = max(24, int(self.width * self.settings.avatar_size_ratio))
+        ratio = target_w / max(raw.width, 1)
+        target_h = max(24, int(raw.height * ratio))
+        raw = raw.resize((target_w, target_h), Image.Resampling.LANCZOS)
+        self._avatar_image = self._make_circular_avatar(raw, self.settings.avatar_opacity)
+        self._avatar_applied = True
+
     def _render_single_frame(
         self,
         scene: dict[str, Any],
@@ -219,7 +298,74 @@ class FrameRenderer:
                 fill=COLOR_MUTED,
             )
 
+        image = self._apply_avatar_overlay(image)
         image.save(output_path, format="PNG")
+
+    def _apply_avatar_overlay(self, image: Image.Image) -> Image.Image:
+        """Накладывает круглый аватар и водяной знак в угол кадра."""
+        if self._avatar_image is None:
+            return image
+
+        avatar = self._avatar_image
+        margin = int(self.width * self.settings.avatar_margin_ratio)
+        aw, ah = avatar.size
+        ax, ay = self._avatar_coords(aw, ah, margin)
+
+        base = image.convert("RGBA")
+        base.paste(avatar, (ax, ay), avatar)
+
+        watermark = (self.settings.watermark_text or "").strip()
+        if watermark:
+            self._draw_watermark(base, watermark, ax, ay, aw)
+
+        return base.convert("RGB")
+
+    def _avatar_coords(self, avatar_w: int, avatar_h: int, margin: int) -> tuple[int, int]:
+        """Координаты аватара по AVATAR_POSITION."""
+        pos = (self.settings.avatar_position or "bottom_right").lower()
+        if pos == "top_right":
+            return self.width - margin - avatar_w, margin
+        if pos == "top_left":
+            return margin, margin
+        if pos == "bottom_left":
+            return margin, self.height - margin - avatar_h
+        return self.width - margin - avatar_w, self.height - margin - avatar_h
+
+    def _draw_watermark(
+        self,
+        image: Image.Image,
+        text: str,
+        avatar_x: int,
+        avatar_y: int,
+        avatar_w: int,
+    ) -> None:
+        """Рисует небольшой водяной знак над аватаром."""
+        assert self._fonts is not None
+        draw = ImageDraw.Draw(image)
+        font = self._fonts["source"]
+        bbox = draw.textbbox((0, 0), text, font=font)
+        text_w = bbox[2] - bbox[0]
+        text_h = bbox[3] - bbox[1]
+        gap = max(4, int(8 * self._scale))
+        text_x = avatar_x + max(0, (avatar_w - text_w) // 2)
+        text_y = max(self._padding, avatar_y - text_h - gap)
+        draw.text((text_x, text_y), text, font=font, fill=COLOR_WATERMARK)
+
+    @staticmethod
+    def _make_circular_avatar(image: Image.Image, opacity: float) -> Image.Image:
+        """Делает аватар круглым и применяет прозрачность."""
+        img = image.convert("RGBA")
+        w, h = img.size
+        mask = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(mask).ellipse((0, 0, w - 1, h - 1), fill=255)
+        img.putalpha(mask)
+
+        opacity = min(max(opacity, 0.0), 1.0)
+        if opacity < 1.0:
+            r, g, b, a = img.split()
+            a = a.point(lambda p: int(p * opacity))
+            img = Image.merge("RGBA", (r, g, b, a))
+        return img
 
     def _draw_gradient_background(self, draw: ImageDraw.ImageDraw) -> None:
         """Простой вертикальный градиент фона."""

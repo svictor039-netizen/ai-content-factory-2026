@@ -2,7 +2,7 @@
 """
 Проверка артефактов запуска pipeline в указанной папке.
 
-Stage V3: полная проверка MVP включая 1080x1920, video.mp4 и озвучку.
+Stage V4: полная проверка MVP включая 1080x1920, video.mp4, озвучку и аватар.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from ai_content_factory.audio_renderer import normalize_tts_provider  # noqa: E402
-from ai_content_factory.settings import get_settings  # noqa: E402
+from ai_content_factory.settings import get_settings, resolve_avatar_file  # noqa: E402
 
 MIN_SOURCES = 3
 MIN_SCENES = 6
@@ -401,6 +401,50 @@ def _validate_video(run_dir: Path) -> list[str]:
     return issues
 
 
+def _validate_avatar(run_dir: Path, package: dict | None) -> tuple[list[str], list[str]]:
+    """Проверяет метаданные аватара и наличие файла."""
+    issues: list[str] = []
+    warnings: list[str] = []
+    settings = get_settings()
+
+    if not settings.enable_avatar:
+        return issues, warnings
+
+    avatar_file = resolve_avatar_file(settings)
+    vf = package.get("video_format") if isinstance(package, dict) else {}
+    if not isinstance(vf, dict):
+        vf = {}
+
+    has_avatar_meta = vf.get("has_avatar") is True
+
+    if avatar_file is None:
+        warnings.append(
+            f"ENABLE_AVATAR=true, но файл аватара не найден: {settings.avatar_path}. "
+            "has_avatar=false допустимо."
+        )
+        if has_avatar_meta:
+            issues.append(
+                "content_package.json: video_format.has_avatar=true, "
+                "но файл аватара отсутствует"
+            )
+        return issues, warnings
+
+    if not has_avatar_meta:
+        issues.append(
+            "content_package.json: video_format.has_avatar должен быть true "
+            f"(файл найден: {settings.avatar_path})"
+        )
+
+    avatar_path_meta = str(vf.get("avatar_path") or "").strip()
+    if avatar_path_meta != settings.avatar_path:
+        issues.append(
+            f"content_package.json: video_format.avatar_path должен быть "
+            f"'{settings.avatar_path}', получено: '{avatar_path_meta or '(пусто)'}'"
+        )
+
+    return issues, warnings
+
+
 def validate_run_dir(run_dir: Path) -> tuple[list[str], list[str]]:
     """Полная проверка папки запуска. Возвращает (ошибки, предупреждения)."""
     issues: list[str] = []
@@ -421,6 +465,10 @@ def validate_run_dir(run_dir: Path) -> tuple[list[str], list[str]]:
     issues.extend(audio_issues)
     warnings.extend(audio_warnings)
 
+    avatar_issues, avatar_warnings = _validate_avatar(run_dir, package)
+    issues.extend(avatar_issues)
+    warnings.extend(avatar_warnings)
+
     return issues, warnings
 
 
@@ -440,7 +488,12 @@ def main() -> int:
     exp_w, exp_h, exp_res = _expected_resolution()
     settings = get_settings()
     audio_note = ", audio" if settings.enable_audio else ""
-    print(f"OK: full MVP video validation passed ({exp_res}, 9:16{audio_note})")
+    avatar_note = ""
+    if settings.enable_avatar and resolve_avatar_file(settings) is not None:
+        avatar_note = ", avatar"
+    elif settings.enable_avatar:
+        avatar_note = " (avatar warning)"
+    print(f"OK: full MVP video validation passed ({exp_res}, 9:16{audio_note}{avatar_note})")
     return 0
 
 

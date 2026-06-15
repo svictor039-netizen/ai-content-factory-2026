@@ -46,6 +46,13 @@ class Settings(BaseModel):
     edge_tts_volume: str = Field(default="+0%")
     pyttsx3_rate: int = Field(default=165)
     pyttsx3_volume: float = Field(default=0.95)
+    enable_avatar: bool = Field(default=True, description="Включить оверлей аватара")
+    avatar_path: str = Field(default="assets/avatar.png")
+    avatar_position: str = Field(default="bottom_right")
+    avatar_size_ratio: float = Field(default=0.13)
+    avatar_opacity: float = Field(default=0.92)
+    avatar_margin_ratio: float = Field(default=0.035)
+    watermark_text: str = Field(default="AI Content Factory")
     project_root: Path = Field(default=PROJECT_ROOT)
     output_dir: Path = Field(default=OUTPUT_DIR)
 
@@ -69,4 +76,20 @@ def get_settings() -> Settings:
         edge_tts_volume=os.getenv("EDGE_TTS_VOLUME", "+0%"),
         pyttsx3_rate=int(os.getenv("PYTTSX3_RATE", "165")),
         pyttsx3_volume=float(os.getenv("PYTTSX3_VOLUME", "0.95")),
+        enable_avatar=_parse_bool(os.getenv("ENABLE_AVATAR"), True),
+        avatar_path=os.getenv("AVATAR_PATH", "assets/avatar.png"),
+        avatar_position=os.getenv("AVATAR_POSITION", "bottom_right"),
+        avatar_size_ratio=float(os.getenv("AVATAR_SIZE_RATIO", "0.13")),
+        avatar_opacity=float(os.getenv("AVATAR_OPACITY", "0.92")),
+        avatar_margin_ratio=float(os.getenv("AVATAR_MARGIN_RATIO", "0.035")),
+        watermark_text=os.getenv("WATERMARK_TEXT", "AI Content Factory"),
     )
+
+
+def resolve_avatar_file(settings: Settings | None = None) -> Path | None:
+    """Возвращает путь к файлу аватара, если он включён и существует."""
+    cfg = settings or get_settings()
+    if not cfg.enable_avatar:
+        return None
+    path = cfg.project_root / cfg.avatar_path
+    return path if path.is_file() else None

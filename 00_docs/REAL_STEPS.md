@@ -376,3 +376,28 @@ Pipeline выдаёт готовый вертикальный `video.mp4` по �
 ## Следующий этап
 
 **Stage V4:** статический аватар / watermark.
+
+---
+
+# REAL_STEPS — Stage V4
+
+## Дата
+
+14 июня 2026
+
+## Цель этапа
+
+Опциональный статический аватар / watermark на PNG-кадрах без talking avatar и lip-sync.
+
+## Выполненные шаги
+
+1. Настройки `ENABLE_AVATAR`, `AVATAR_*`, `WATERMARK_TEXT` в `settings.py` и `.env.example`.
+2. Папка `assets/` с `.gitkeep`; ожидаемый файл `assets/avatar.png`.
+3. `FrameRenderer` — круглый оверлей аватара и водяной знак через Pillow.
+4. `PackageBuilder` / `update_package_avatar_metadata` — `has_avatar`, `avatar_path`, `watermark_text`.
+5. `validate_output.py` — предупреждение при отсутствии аватара, ошибка при несогласованных metadata.
+6. Обновлены `README.md`, `HOMEWORK_REPORT.md`.
+
+## Что не делалось на Stage V4
+
+- talking avatar, lip-sync, музыка, Telegram, YouTube, GitHub remote.

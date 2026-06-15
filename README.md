@@ -175,17 +175,39 @@ PYTTSX3_VOLUME=0.95
 - **pyttsx3** — офлайн fallback (`TTS_PROVIDER=pyttsx3`), может звучать роботизированно, файл `audio/voiceover.wav`
 - `ENABLE_AUDIO=false` — беззвучный `video.mp4`
 - Тест голоса: `python scripts\test_tts_voice.py` → `output/tts_test/voice_test.mp3`
-- Аватар — Stage V4; музыка и автопубликация не входят в этап
+- Аватар — опциональный статический оверлей (Stage V4); музыка и автопубликация не входят в этап
 
 ### Pipeline с озвучкой
 
 `sources.json` → `content_package.json` → `report.md` → `frames/` → `script.txt` → `audio/voiceover.mp3` → `video.mp4`
+
+## Stage V4: статический аватар / watermark
+
+Опциональный круглый аватар накладывается на PNG-кадры в правом нижнем углу (по умолчанию).
+
+### Настройки в `.env`
+
+```env
+ENABLE_AVATAR=true
+AVATAR_PATH=assets/avatar.png
+AVATAR_POSITION=bottom_right
+AVATAR_SIZE_RATIO=0.13
+AVATAR_OPACITY=0.92
+AVATAR_MARGIN_RATIO=0.035
+WATERMARK_TEXT=AI Content Factory
+```
+
+- Положите своё изображение в `assets/avatar.png`
+- Если файла нет — pipeline **не падает**, кадры без аватара (`has_avatar=false`)
+- `ENABLE_AVATAR=false` — полностью отключает оверлей
+- Нет talking avatar, lip-sync, музыки и автопубликации
 
 ## Структура проекта
 
 ```
 src/ai_content_factory/   — основные модули pipeline
 scripts/                  — точки входа CLI
+assets/                   — опциональный аватар (avatar.png)
 examples/                 — примеры тем для тестов
 output/                   — результаты запусков (не коммитятся)
 00_docs/                  — документация этапов и отчёты
