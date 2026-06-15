@@ -148,9 +148,22 @@ python scripts\test_tts_voice.py
 
 ## Скриншоты
 
-Images will be added after final local run.
+Скриншоты работы проекта будут добавлены в папку `images/` перед публикацией финального репозитория.
 
-См. также `00_docs/SCREENSHOTS_CHECKLIST.md` — полный список для сдачи ДЗ.
+Planned screenshots:
+
+* запуск генерации;
+* успешная валидация;
+* `output/latest_run`;
+* `video.mp4` в плеере;
+* `content_package.json`;
+* `report.md`;
+* Claude skill.
+
+См. также:
+
+* `00_docs/SCREENSHOTS_CHECKLIST.md` — полный список для сдачи ДЗ;
+* `00_docs/GITHUB_PUBLICATION_CHECKLIST.md` — чеклист перед GitHub.
 
 ## Claude Skill
 
