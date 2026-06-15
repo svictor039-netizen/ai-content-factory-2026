@@ -86,6 +86,9 @@ class FrameRenderer:
             raise ValueError("content_package.json: отсутствуют сцены для рендера")
 
         output_dir.mkdir(parents=True, exist_ok=True)
+        # Удаляем кадры прошлого запуска, если число сцен изменилось
+        for old_frame in output_dir.glob("scene_*.png"):
+            old_frame.unlink(missing_ok=True)
         self._ensure_fonts()
 
         saved: list[Path] = []

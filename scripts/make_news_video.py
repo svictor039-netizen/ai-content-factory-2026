@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-Точка входа: Tavily → sources.json → Ollama → content_package.json → report.md → frames → video.mp4.
+Точка входа: Tavily → sources.json → Ollama → content_package.json → report.md →
+frames → script.txt → audio → video.mp4.
 
-Этап 5: полный MVP pipeline до готового mp4 (без озвучки).
+Stage V3: полный MVP pipeline с опциональной озвучкой (pyttsx3).
 """
 
 from __future__ import annotations
@@ -15,6 +16,13 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
+from ai_content_factory.audio_renderer import (  # noqa: E402
+    AudioRenderError,
+    AudioRenderer,
+    EdgeTtsNotInstalledError,
+    Pyttsx3NotInstalledError,
+    update_package_audio_metadata,
+)
 from ai_content_factory.frame_renderer import FrameRenderer  # noqa: E402
 from ai_content_factory.markdown_renderer import MarkdownRenderer  # noqa: E402
 from ai_content_factory.ollama_client import (  # noqa: E402
@@ -159,14 +167,53 @@ def main() -> int:
         print(f"Ошибка генерации отчёта или кадров: {exc}", file=sys.stderr)
         return 1
 
-    # --- Этап 5: video.mp4 ---
+    # --- Stage V3: script.txt + озвучка (опционально) ---
+    audio_path: Path | None = None
+    script_path: Path | None = None
+    if settings.enable_audio:
+        try:
+            audio_renderer = AudioRenderer(settings)
+            script_path, audio_path = audio_renderer.render(package, run_dir)
+            if audio_renderer.voice_warning:
+                print(f"Предупреждение: {audio_renderer.voice_warning}", file=sys.stderr)
+            update_package_audio_metadata(
+                package_path,
+                has_audio=True,
+                audio_provider=settings.tts_provider,
+                audio_file=audio_renderer.audio_relative_path(),
+            )
+            package = json.loads(package_path.read_text(encoding="utf-8"))
+        except EdgeTtsNotInstalledError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        except Pyttsx3NotInstalledError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        except AudioRenderError as exc:
+            print(f"Ошибка озвучки: {exc}", file=sys.stderr)
+            return 1
+    else:
+        update_package_audio_metadata(
+            package_path,
+            has_audio=False,
+            audio_provider="none",
+            audio_file=None,
+        )
+
+    # --- Этап 5: video.mp4 (с озвучкой или без) ---
     try:
         video_renderer = VideoRenderer(
             fps=24,
             width=settings.default_video_width,
             height=settings.default_video_height,
         )
-        video_path = video_renderer.render(package, frames_dir, run_dir / "video.mp4")
+        video_path = video_renderer.render(
+            package,
+            frames_dir,
+            run_dir / "video.mp4",
+            audio_path=audio_path,
+            silent_intermediate_path=run_dir / "video_silent.mp4" if audio_path else None,
+        )
     except MoviePyNotInstalledError as exc:
         print(str(exc), file=sys.stderr)
         return 1
@@ -178,8 +225,15 @@ def main() -> int:
     print(f"content_package.json: {package_path}")
     print(f"report.md: {report_path}")
     print(f"Создано кадров: {len(frame_paths)}")
+    if script_path is not None:
+        print(f"script.txt: {script_path}")
+    if audio_path is not None:
+        print(f"audio: {audio_path}")
     print(f"video.mp4: {video_path}")
-    print("OK: video.mp4 generated")
+    if settings.enable_audio:
+        print("OK: video.mp4 with audio generated")
+    else:
+        print("OK: video.mp4 generated (silent)")
     return 0
 
 

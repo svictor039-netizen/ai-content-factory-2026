@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .audio_renderer import audio_relative_path_for_provider
 from .settings import Settings, get_settings
 
 DISCLAIMER = "Видео подготовлено на основе открытых источников."
@@ -38,6 +39,13 @@ class PackageBuilder:
         """
         width = self.settings.default_video_width
         height = self.settings.default_video_height
+        has_audio = self.settings.enable_audio
+        audio_provider = self.settings.tts_provider if has_audio else "none"
+        audio_file = (
+            audio_relative_path_for_provider(self.settings.tts_provider)
+            if has_audio
+            else None
+        )
 
         package: dict[str, Any] = {
             "project": "AI Content Factory 2026",
@@ -51,6 +59,9 @@ class PackageBuilder:
                 "resolution": f"{width}x{height}",
                 "format": "mp4",
                 "file": "video.mp4",
+                "has_audio": has_audio,
+                "audio_provider": audio_provider,
+                "audio_file": audio_file,
             },
             "sources": sources,
             "main_angle": script_result["main_angle"],

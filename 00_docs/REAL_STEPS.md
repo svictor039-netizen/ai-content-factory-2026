@@ -322,3 +322,57 @@ Pipeline выдаёт готовый вертикальный `video.mp4` по �
 ## Следующий этап
 
 **Stage V3:** озвучка (TTS) без изменения разрешения.
+
+---
+
+# REAL_STEPS — Stage V3
+
+## Дата
+
+14 июня 2026
+
+## Цель этапа
+
+Добавить локальную озвучку (pyttsx3) к вертикальному видео 1080×1920 без музыки и аватара.
+
+## Выполненные шаги
+
+1. Настройки аудио в `settings.py` и `.env.example` (`ENABLE_AUDIO`, `TTS_*`).
+2. Модуль `audio_renderer.py` — `script.txt` + `audio/voiceover.wav`.
+3. `VideoRenderer` — mux озвучки в `video.mp4` (промежуточный `video_silent.mp4`).
+4. `make_news_video.py` — этап озвучки перед сборкой видео.
+5. `package_builder` — `has_audio`, `audio_provider`, `audio_file` в `video_format`.
+6. `validate_output.py` — проверка script, audio file, аудиодорожки в mp4.
+7. Обновлены `README.md`, `HOMEWORK_REPORT.md`.
+
+## Что не делалось на Stage V3
+
+- аватар, музыка, Telegram-бот, YouTube API, GitHub remote.
+
+## Следующий этап
+
+**Stage V4:** статический аватар / watermark.
+
+---
+
+# REAL_STEPS — Stage V3R
+
+## Дата
+
+14 июня 2026
+
+## Цель этапа
+
+Улучшить качество озвучки: **edge-tts** + мужской голос **ru-RU-DmitryNeural**; pyttsx3 оставлен как fallback.
+
+## Выполненные шаги
+
+1. Добавлен `edge-tts` в `requirements.txt`.
+2. Раздельные настройки `EDGE_TTS_*` и `PYTTSX3_*` в `settings.py` и `.env.example`.
+3. `audio_renderer.py` — провайдеры `edge_tts` (MP3) и `pyttsx3` (WAV).
+4. Скрипт `scripts/test_tts_voice.py` для быстрой проверки голоса.
+5. Обновлены pipeline, валидация и документация.
+
+## Следующий этап
+
+**Stage V4:** статический аватар / watermark.

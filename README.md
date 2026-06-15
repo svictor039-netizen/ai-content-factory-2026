@@ -12,7 +12,7 @@ AI Content Factory 2026 — система для автоматической �
 
 ## Ограничения MVP
 
-- без озвучки;
+- озвучка через **edge-tts** (рекомендуется, голос `ru-RU-DmitryNeural`) или **pyttsx3** (офлайн fallback);
 - без фоновой музыки;
 - без автопубликации в соцсети.
 
@@ -133,7 +133,9 @@ python scripts\make_news_video.py --topic "искусственный интел
 - `content_package.json` — сценарий и метаданные
 - `report.md` — человекочитаемый отчёт
 - `frames\` — PNG-кадры **1080×1920** (вертикальный 9:16)
-- `video.mp4` — готовое вертикальное видео **1080×1920**
+- `script.txt` — текст озвучки (при `ENABLE_AUDIO=true`)
+- `audio\voiceover.mp3` — озвучка edge-tts (или `voiceover.wav` при pyttsx3)
+- `video.mp4` — готовое вертикальное видео **1080×1920** (с озвучкой или без)
 
 ### Проверка
 
@@ -151,7 +153,33 @@ MVP по умолчанию создаёт вертикальное видео *
 
 - Переопределение через `.env`: `DEFAULT_VIDEO_WIDTH=1080`, `DEFAULT_VIDEO_HEIGHT=1920`
 - Для старого размера 720×1280 можно указать в `.env`: `DEFAULT_VIDEO_WIDTH=720`, `DEFAULT_VIDEO_HEIGHT=1280`
-- Озвучка и аватар — запланированы на следующих этапах (V3/V4); на текущем этапе **без audio**
+
+## Stage V3: озвучка (TTS)
+
+MVP поддерживает озвучку без API-ключей. **Рекомендуемый провайдер — edge-tts** (нейросетевой голос Microsoft).
+
+### Настройки в `.env`
+
+```env
+ENABLE_AUDIO=true
+TTS_PROVIDER=edge_tts
+TTS_LANGUAGE=ru
+TTS_VOICE=ru-RU-DmitryNeural
+EDGE_TTS_RATE=+0%
+EDGE_TTS_VOLUME=+0%
+PYTTSX3_RATE=165
+PYTTSX3_VOLUME=0.95
+```
+
+- **edge-tts** — по умолчанию, мужской русский голос `ru-RU-DmitryNeural`, файл `audio/voiceover.mp3`
+- **pyttsx3** — офлайн fallback (`TTS_PROVIDER=pyttsx3`), может звучать роботизированно, файл `audio/voiceover.wav`
+- `ENABLE_AUDIO=false` — беззвучный `video.mp4`
+- Тест голоса: `python scripts\test_tts_voice.py` → `output/tts_test/voice_test.mp3`
+- Аватар — Stage V4; музыка и автопубликация не входят в этап
+
+### Pipeline с озвучкой
+
+`sources.json` → `content_package.json` → `report.md` → `frames/` → `script.txt` → `audio/voiceover.mp3` → `video.mp4`
 
 ## Структура проекта
 

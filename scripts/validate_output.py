@@ -2,7 +2,7 @@
 """
 Проверка артефактов запуска pipeline в указанной папке.
 
-Stage V2+: полная проверка MVP включая разрешение 1080x1920 и video.mp4.
+Stage V3: полная проверка MVP включая 1080x1920, video.mp4 и озвучку.
 """
 
 from __future__ import annotations
@@ -15,11 +15,13 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
+from ai_content_factory.audio_renderer import normalize_tts_provider  # noqa: E402
 from ai_content_factory.settings import get_settings  # noqa: E402
 
 MIN_SOURCES = 3
 MIN_SCENES = 6
 MIN_VIDEO_BYTES = 10 * 1024  # 10 KB
+MIN_AUDIO_BYTES = 1024  # 1 KB
 EXPECTED_MODEL = "kimi-k2.6:cloud"
 EXPECTED_ASPECT_RATIO = "9:16"
 EXPECTED_FORMAT = "mp4"
@@ -153,6 +155,28 @@ def _validate_content_package(run_dir: Path) -> tuple[list[str], dict | None]:
                 f"получено: '{fmt or '(пусто)'}'"
             )
 
+        settings = get_settings()
+        if settings.enable_audio:
+            has_audio = video_format.get("has_audio")
+            if has_audio is not True:
+                issues.append(
+                    "content_package.json: video_format.has_audio должен быть true "
+                    f"(получено: {has_audio!r})"
+                )
+            provider = str(video_format.get("audio_provider") or "").strip()
+            if normalize_tts_provider(provider) != normalize_tts_provider(
+                settings.tts_provider
+            ):
+                issues.append(
+                    f"content_package.json: video_format.audio_provider должен быть "
+                    f"'{settings.tts_provider}', получено: '{provider or '(пусто)'}'"
+                )
+            audio_file = str(video_format.get("audio_file") or "").strip()
+            if not audio_file:
+                issues.append(
+                    "content_package.json: video_format.audio_file не задан при ENABLE_AUDIO=true"
+                )
+
     for field in PACKAGE_STRING_FIELDS:
         if not str(package.get(field) or "").strip():
             issues.append(f"content_package.json: отсутствует или пустое поле '{field}'")
@@ -264,6 +288,86 @@ def _get_video_size(video_path: Path) -> tuple[int, int] | None:
         return None
 
 
+def _video_has_audio_track(video_path: Path) -> bool | None:
+    """Проверяет наличие аудиодорожки в mp4 через MoviePy."""
+    try:
+        try:
+            from moviepy.editor import VideoFileClip
+        except ImportError:
+            from moviepy import VideoFileClip
+
+        clip = VideoFileClip(str(video_path))
+        try:
+            return clip.audio is not None
+        finally:
+            clip.close()
+    except Exception:
+        return None
+
+
+def _find_audio_file(run_dir: Path, package: dict | None) -> Path | None:
+    """Ищет voiceover.wav или voiceover.mp3 в audio/."""
+    candidates: list[Path] = []
+    if package is not None:
+        vf = package.get("video_format")
+        if isinstance(vf, dict):
+            rel = str(vf.get("audio_file") or "").strip()
+            if rel:
+                candidates.append(run_dir / Path(rel))
+    candidates.extend(
+        [
+            run_dir / "audio" / "voiceover.wav",
+            run_dir / "audio" / "voiceover.mp3",
+        ]
+    )
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+def _validate_audio(run_dir: Path, package: dict | None) -> tuple[list[str], list[str]]:
+    """Проверяет script.txt, audio file и аудиодорожку в video.mp4."""
+    issues: list[str] = []
+    warnings: list[str] = []
+    settings = get_settings()
+
+    if not settings.enable_audio:
+        return issues, warnings
+
+    script_path = run_dir / "script.txt"
+    if not script_path.is_file():
+        issues.append(f"Файл не найден: {script_path}")
+    elif script_path.stat().st_size == 0:
+        issues.append("script.txt пустой")
+
+    audio_path = _find_audio_file(run_dir, package)
+    if audio_path is None:
+        issues.append(
+            "Аудиофайл не найден: ожидается audio/voiceover.wav или audio/voiceover.mp3"
+        )
+    else:
+        audio_size = audio_path.stat().st_size
+        if audio_size <= MIN_AUDIO_BYTES:
+            issues.append(
+                f"{audio_path.name}: слишком мал ({audio_size} байт, "
+                f"ожидается больше {MIN_AUDIO_BYTES})"
+            )
+
+    video_path = run_dir / "video.mp4"
+    if video_path.is_file():
+        has_audio = _video_has_audio_track(video_path)
+        if has_audio is False:
+            issues.append("video.mp4: аудиодорожка не обнаружена (ENABLE_AUDIO=true)")
+        elif has_audio is None:
+            warnings.append(
+                "video.mp4: не удалось проверить аудиодорожку через MoviePy "
+                "(проверен только аудиофайл на диске)"
+            )
+
+    return issues, warnings
+
+
 def _validate_video(run_dir: Path) -> list[str]:
     """Проверяет итоговый video.mp4."""
     issues: list[str] = []
@@ -297,13 +401,14 @@ def _validate_video(run_dir: Path) -> list[str]:
     return issues
 
 
-def validate_run_dir(run_dir: Path) -> list[str]:
-    """Полная проверка папки запуска."""
+def validate_run_dir(run_dir: Path) -> tuple[list[str], list[str]]:
+    """Полная проверка папки запуска. Возвращает (ошибки, предупреждения)."""
     issues: list[str] = []
+    warnings: list[str] = []
 
     if not run_dir.is_dir():
         issues.append(f"Папка не найдена: {run_dir}")
-        return issues
+        return issues, warnings
 
     issues.extend(_validate_sources(run_dir))
 
@@ -311,21 +416,31 @@ def validate_run_dir(run_dir: Path) -> list[str]:
     issues.extend(package_issues)
     issues.extend(_validate_report_and_frames(run_dir, package))
     issues.extend(_validate_video(run_dir))
-    return issues
+
+    audio_issues, audio_warnings = _validate_audio(run_dir, package)
+    issues.extend(audio_issues)
+    warnings.extend(audio_warnings)
+
+    return issues, warnings
 
 
 def main() -> int:
     args = parse_args()
     run_dir = args.run_dir.resolve()
 
-    issues = validate_run_dir(run_dir)
+    issues, warnings = validate_run_dir(run_dir)
+    for warning in warnings:
+        print(f"Предупреждение: {warning}", file=sys.stderr)
+
     if issues:
         for issue in issues:
             print(f"Ошибка: {issue}", file=sys.stderr)
         return 1
 
     exp_w, exp_h, exp_res = _expected_resolution()
-    print(f"OK: full MVP video validation passed ({exp_res}, 9:16)")
+    settings = get_settings()
+    audio_note = ", audio" if settings.enable_audio else ""
+    print(f"OK: full MVP video validation passed ({exp_res}, 9:16{audio_note})")
     return 0
 
 

@@ -5,3 +5,5 @@ requests
 Pillow
 moviepy
 imageio-ffmpeg
+pyttsx3
+edge-tts

@@ -30,17 +30,19 @@ AI Content Factory 2026
 * content_package.json;
 * report.md;
 * PNG-кадры;
-* video.mp4.
+* script.txt (озвучка);
+* audio/voiceover.mp3;
+* video.mp4 с озвучкой (edge-tts, мужской голос DmitryNeural).
 
 ## Что было сделано
 
 Создан рабочий MVP Tavily-first pipeline:
 
-Тема → Tavily → sources.json → Ollama/kimi-k2.6:cloud → сценарий → report.md → PNG-кадры → video.mp4.
+Тема → Tavily → sources.json → Ollama/kimi-k2.6:cloud → сценарий → report.md → PNG-кадры → script.txt → voiceover.mp3 → video.mp4.
 
 ## Что получилось на выходе
 
-Готовый вертикальный mp4-ролик **1080×1920** (9:16) по выбранной теме.
+Готовый вертикальный mp4-ролик **1080×1920** (9:16) с нейросетевой мужской озвучкой edge-tts.
 
 Путь к файлу:
 
@@ -55,6 +57,8 @@ output\latest_run\video.mp4
 * Pillow;
 * MoviePy;
 * imageio-ffmpeg;
+* pyttsx3 (офлайн fallback);
+* edge-tts (рекомендуемая озвучка, ru-RU-DmitryNeural);
 * JSON;
 * Markdown.
 
@@ -92,8 +96,15 @@ python scripts\validate_output.py output\latest_run
 Ожидаемый результат проверки:
 
 ```
-OK: full MVP video validation passed (1080x1920, 9:16)
+OK: full MVP video validation passed (1080x1920, 9:16, audio)
 ```
+
+## Stage V3 (озвучка)
+
+- Рекомендуемый TTS: **edge-tts**, голос **ru-RU-DmitryNeural**.
+- pyttsx3 — офлайн fallback (может звучать роботизированно).
+- `ENABLE_AUDIO=false` отключает озвучку.
+- Аватар — Stage V4; музыка и автопубликация не входят в этап.
 
 ## Скриншоты для сдачи
 

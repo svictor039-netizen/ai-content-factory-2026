@@ -42,6 +42,18 @@ def _import_moviepy() -> tuple[Any, Any]:
             ) from exc
 
 
+def _import_audio_clip() -> Any:
+    """Импорт AudioFileClip для разных версий MoviePy."""
+    try:
+        from moviepy.editor import AudioFileClip
+
+        return AudioFileClip
+    except ImportError:
+        from moviepy import AudioFileClip
+
+        return AudioFileClip
+
+
 def _set_clip_duration(clip: TClip, duration: float) -> TClip:
     """set_duration (старые версии) или with_duration (новые версии MoviePy)."""
     if hasattr(clip, "with_duration"):
@@ -49,6 +61,24 @@ def _set_clip_duration(clip: TClip, duration: float) -> TClip:
     if hasattr(clip, "set_duration"):
         return clip.set_duration(duration)  # type: ignore[union-attr]
     raise VideoRenderError("Не удалось задать длительность клипа MoviePy.")
+
+
+def _set_clip_audio(video: Any, audio: Any) -> Any:
+    """set_audio (старые версии) или with_audio (новые версии MoviePy)."""
+    if hasattr(video, "with_audio"):
+        return video.with_audio(audio)
+    if hasattr(video, "set_audio"):
+        return video.set_audio(audio)
+    raise VideoRenderError("Не удалось прикрепить аудиодорожку к видео.")
+
+
+def _trim_audio(audio: Any, duration: float) -> Any:
+    """Обрезает аудио до длительности видео."""
+    if hasattr(audio, "subclipped"):
+        return audio.subclipped(0, duration)
+    if hasattr(audio, "subclip"):
+        return audio.subclip(0, duration)
+    return _set_clip_duration(audio, duration)
 
 
 def _close_clip(clip: Any) -> None:
@@ -59,7 +89,7 @@ def _close_clip(clip: Any) -> None:
 
 
 class VideoRenderer:
-    """Собирает вертикальный mp4 без озвучки и музыки."""
+    """Собирает вертикальный mp4; при наличии аудио — с озвучкой, без музыки."""
 
     def __init__(
         self,
@@ -71,7 +101,7 @@ class VideoRenderer:
         self.width = width
         self.height = height
 
-    def render_from_run_dir(self, run_dir: Path) -> Path:
+    def render_from_run_dir(self, run_dir: Path, audio_path: Path | None = None) -> Path:
         """
         Читает content_package.json и frames/ в папке запуска,
         сохраняет video.mp4 в run_dir.
@@ -87,15 +117,24 @@ class VideoRenderer:
         if not isinstance(package, dict):
             raise VideoRenderError("content_package.json: ожидается JSON-объект")
 
-        return self.render(package, frames_dir, output_path)
+        silent_path = run_dir / "video_silent.mp4" if audio_path else None
+        return self.render(
+            package,
+            frames_dir,
+            output_path,
+            audio_path=audio_path,
+            silent_intermediate_path=silent_path,
+        )
 
     def render(
         self,
         package: dict[str, Any],
         frames_dir: Path,
         output_path: Path,
+        audio_path: Path | None = None,
+        silent_intermediate_path: Path | None = None,
     ) -> Path:
-        """Склеивает PNG-кадры в mp4 по длительности сцен."""
+        """Склеивает PNG-кадры в mp4; при audio_path — добавляет озвучку."""
         if not frames_dir.is_dir():
             raise VideoRenderError(
                 "Папка frames не найдена. Сначала выполните Этап 4."
@@ -114,12 +153,35 @@ class VideoRenderer:
                 "Количество PNG-кадров не совпадает с количеством сцен."
             )
 
+        use_audio = audio_path is not None and audio_path.is_file()
+        silent_target = silent_intermediate_path if use_audio else output_path
+
+        self._render_silent_video(frame_paths, scenes, silent_target)
+
+        if use_audio:
+            self._mux_audio(silent_target, audio_path, output_path)
+
+        if not output_path.is_file() or output_path.stat().st_size == 0:
+            raise VideoRenderError(
+                "Не удалось собрать mp4. Проверьте установку MoviePy/ffmpeg."
+            )
+
+        return output_path
+
+    def _render_silent_video(
+        self,
+        frame_paths: list[Path],
+        scenes: list[Any],
+        output_path: Path,
+    ) -> None:
+        """Собирает беззвучный mp4 из PNG-кадров."""
         try:
             ImageClip, concatenate_videoclips = _import_moviepy()
         except MoviePyNotInstalledError:
             raise
 
         clips: list[Any] = []
+        video: Any = None
         try:
             for scene, frame_path in zip(scenes, frame_paths, strict=True):
                 duration = self._scene_duration(scene)
@@ -138,11 +200,8 @@ class VideoRenderer:
             try:
                 video.write_videofile(str(output_path), **write_kwargs)
             except TypeError:
-                # Старые версии MoviePy могут не принимать audio=False
                 write_kwargs.pop("audio", None)
                 video.write_videofile(str(output_path), **write_kwargs)
-            finally:
-                _close_clip(video)
         except MoviePyNotInstalledError:
             raise
         except VideoRenderError:
@@ -152,15 +211,66 @@ class VideoRenderer:
                 "Не удалось собрать mp4. Проверьте установку MoviePy/ffmpeg."
             ) from exc
         finally:
+            if video is not None:
+                _close_clip(video)
             for clip in clips:
                 _close_clip(clip)
 
-        if not output_path.is_file() or output_path.stat().st_size == 0:
-            raise VideoRenderError(
-                "Не удалось собрать mp4. Проверьте установку MoviePy/ffmpeg."
-            )
+    def _mux_audio(
+        self,
+        silent_video_path: Path,
+        audio_path: Path,
+        output_path: Path,
+    ) -> None:
+        """Прикрепляет озвучку к беззвучному mp4 (обрезает аудио, если длиннее видео)."""
+        try:
+            try:
+                from moviepy.editor import VideoFileClip
+            except ImportError:
+                from moviepy import VideoFileClip
 
-        return output_path
+            AudioFileClip = _import_audio_clip()
+        except ImportError as exc:
+            raise MoviePyNotInstalledError(
+                "MoviePy не установлен. Выполните: pip install -r requirements.txt"
+            ) from exc
+
+        video_clip: Any = None
+        audio_clip: Any = None
+        final_clip: Any = None
+        try:
+            video_clip = VideoFileClip(str(silent_video_path))
+            audio_clip = AudioFileClip(str(audio_path))
+
+            video_duration = float(video_clip.duration or 0)
+            audio_duration = float(audio_clip.duration or 0)
+
+            if video_duration > 0 and audio_duration > video_duration:
+                audio_clip = _trim_audio(audio_clip, video_duration)
+
+            final_clip = _set_clip_audio(video_clip, audio_clip)
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+
+            write_kwargs: dict[str, Any] = {
+                "fps": self.fps,
+                "codec": "libx264",
+                "audio_codec": "aac",
+            }
+            try:
+                final_clip.write_videofile(str(output_path), **write_kwargs)
+            except TypeError:
+                write_kwargs.pop("audio_codec", None)
+                final_clip.write_videofile(str(output_path), **write_kwargs)
+        except MoviePyNotInstalledError:
+            raise
+        except Exception as exc:
+            raise VideoRenderError(
+                "Не удалось добавить аудио к видео. Проверьте MoviePy/ffmpeg."
+            ) from exc
+        finally:
+            for clip in (final_clip, audio_clip, video_clip):
+                if clip is not None:
+                    _close_clip(clip)
 
     def _scene_duration(self, scene: dict[str, Any]) -> float:
         """Берёт duration_seconds из сцены или 6 секунд по умолчанию."""
